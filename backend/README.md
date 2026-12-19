@@ -159,6 +159,11 @@ Pydantic. Invalid engine output becomes a `502 invalid_ai_response`; an engine
 exception becomes `502 ai_failure`; a timeout becomes `504 ai_timeout`; a missing
 module/attribute becomes `503 ai_unavailable`.
 
+> **Free-tier tip:** a Gemini free-tier key allows ~15 requests/minute, while
+> one council run makes ~16 LLM calls. On `429` quota errors, pace the engine
+> with `COUNCIL_MAX_CONCURRENCY=1`, `COUNCIL_MAX_RETRIES=4` and
+> `COUNCIL_RETRY_BACKOFF_SECONDS=30` (and keep `AI_TIMEOUT_SECONDS` high).
+
 **Switching from the stub:**
 
 1. The real engine ships in this repository at `backend/app/ai_engine/`
