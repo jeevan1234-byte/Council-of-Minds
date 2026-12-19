@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: council-of-minds-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: APP_ENV
+        value: production
+      - key: AI_ENGINE_MODULE
+        value: council_engine
+      - key: AI_ENGINE_ATTR
+        value: run_council
+      - key: AI_TIMEOUT_SECONDS
+        value: "120"
+      - key: CORS_ORIGINS
+        value: https://your-frontend.example.com
+      # Set these in the Render dashboard - never commit real values.
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_KEY
+        sync: false
