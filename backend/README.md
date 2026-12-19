@@ -107,6 +107,10 @@ the backend and are never sent to the browser.
 | `LOG_LEVEL` | `INFO` | Python log level |
 | `CORS_ORIGINS` | `http://localhost:3000,http://localhost:5173` | Comma-separated allowed frontend origins |
 | `CORS_ALLOW_CREDENTIALS` | `false` | Allow cookies/auth headers cross-origin |
+| `RATE_LIMIT_ENABLED` | `true` | Enable in-process rate limiting |
+| `RATE_LIMIT_REQUESTS` | `60` | Requests per window per IP (general routes) |
+| `RATE_LIMIT_DEBATE_REQUESTS` | `10` | Requests per window per IP for `POST /api/debate` |
+| `RATE_LIMIT_WINDOW_SECONDS` | `60` | Sliding window length in seconds |
 | `AI_ENGINE_MODULE` | `app.ai_engine` | Importable module exposing the engine |
 | `AI_ENGINE_ATTR` | `run_council` | Callable name inside that module |
 | `AI_TIMEOUT_SECONDS` | `120` | Max time for one council run |
@@ -175,6 +179,19 @@ Errors always use:
 ```json
 { "detail": "Human readable message", "code": "machine_code", "details": [] }
 ```
+
+### Hardening headers
+
+- Every response carries `X-Request-ID`. Send your own `X-Request-ID` and it is
+  echoed back (when it only contains letters, digits, `.`, `_`, `-`), which makes
+  frontend and backend logs easy to correlate.
+- Allowed responses carry `X-RateLimit-Limit` and `X-RateLimit-Remaining`.
+- Exceeding a limit returns `429` with code `rate_limited` and a `Retry-After`
+  header.
+
+Rate limits are kept in process memory: with multiple workers each process
+enforces its own counter. That is intentional for the MVP; a shared store such
+as Redis would be the next step.
 
 ## Frontend integration
 

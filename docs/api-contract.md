@@ -160,11 +160,17 @@ Every non-2xx response uses the same shape:
 | 404 | `session_not_found` | Unknown session id |
 | 404 | `not_found` | Unknown route |
 | 422 | `validation_error` | Invalid or missing request fields |
+| 429 | `rate_limited` | Too many requests from this client; retry after `Retry-After` |
 | 502 | `ai_failure` | The AI engine raised an exception |
 | 502 | `invalid_ai_response` | The engine returned data that fails the contract |
 | 503 | `ai_unavailable` | The engine module/attribute cannot be imported |
 | 504 | `ai_timeout` | The engine exceeded `AI_TIMEOUT_SECONDS` |
 | 500 | `internal_error` | Unexpected server error |
+
+Every response also includes `X-Request-ID` (a client-supplied id is echoed when
+it is safe). Allowed responses include `X-RateLimit-Limit` and
+`X-RateLimit-Remaining`; `429` responses include `Retry-After`. The frontend may
+read these via CORS (`expose_headers` is configured).
 
 ---
 

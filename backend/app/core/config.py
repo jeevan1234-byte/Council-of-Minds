@@ -34,6 +34,12 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:3000,http://localhost:5173"
     cors_allow_credentials: bool = False
 
+    # Rate limiting (in-process, per client IP)
+    rate_limit_enabled: bool = True
+    rate_limit_requests: int = Field(default=60, ge=1)
+    rate_limit_debate_requests: int = Field(default=10, ge=1)
+    rate_limit_window_seconds: float = Field(default=60.0, gt=0)
+
     # AI engine (Member 1's package lives in backend/app/ai_engine/)
     ai_engine_module: str = "app.ai_engine"
     ai_engine_attr: str = "run_council"
