@@ -34,8 +34,8 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:3000,http://localhost:5173"
     cors_allow_credentials: bool = False
 
-    # AI engine
-    ai_engine_module: str = "council_engine"
+    # AI engine (Member 1's package lives in backend/app/ai_engine/)
+    ai_engine_module: str = "app.ai_engine"
     ai_engine_attr: str = "run_council"
     ai_timeout_seconds: float = Field(default=120.0, gt=0)
 

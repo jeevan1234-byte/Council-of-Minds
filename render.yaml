@@ -13,7 +13,7 @@ services:
       - key: APP_ENV
         value: production
       - key: AI_ENGINE_MODULE
-        value: council_engine
+        value: app.ai_engine
       - key: AI_ENGINE_ATTR
         value: run_council
       - key: AI_TIMEOUT_SECONDS
@@ -21,6 +21,8 @@ services:
       - key: CORS_ORIGINS
         value: https://your-frontend.example.com
       # Set these in the Render dashboard - never commit real values.
+      - key: GEMINI_API_KEY
+        sync: false
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_KEY

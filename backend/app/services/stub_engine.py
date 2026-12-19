@@ -2,10 +2,11 @@
 
 This module is **not** the Council of Minds AI engine and does not call any model.
 It exists so the API, frontend and tests can run end-to-end before Member 1's
-``council_engine.run_council`` is installed. It returns the same contract shape.
+engine (``app.ai_engine``) is installed. It returns the same contract shape.
 
-Switch ``AI_ENGINE_MODULE`` to ``council_engine`` (Member 1's package) to use the
-real engine. The backend never imports this module unless it is configured.
+Switch ``AI_ENGINE_MODULE`` to ``app.ai_engine`` (Member 1's package under
+``backend/app/ai_engine/``) to use the real engine. The backend never imports
+this module unless it is configured.
 """
 
 from __future__ import annotations

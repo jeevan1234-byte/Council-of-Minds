@@ -10,6 +10,7 @@ optionally persists sessions to Supabase.
 - Python 3.12+
 - FastAPI + Uvicorn
 - Pydantic v2 + pydantic-settings
+- google-genai (Gemini SDK, used by the AI engine)
 - pytest + httpx (tests)
 - Supabase (optional persistence)
 
@@ -37,7 +38,7 @@ backend/
 
 - Python 3.12 or newer
 - (Optional) a Supabase project
-- (Optional) Member 1's `council_engine` package
+- (Optional) Member 1's engine package (`backend/app/ai_engine/`)
 
 ## Local setup
 
@@ -106,9 +107,10 @@ the backend and are never sent to the browser.
 | `LOG_LEVEL` | `INFO` | Python log level |
 | `CORS_ORIGINS` | `http://localhost:3000,http://localhost:5173` | Comma-separated allowed frontend origins |
 | `CORS_ALLOW_CREDENTIALS` | `false` | Allow cookies/auth headers cross-origin |
-| `AI_ENGINE_MODULE` | `council_engine` | Importable module exposing the engine |
+| `AI_ENGINE_MODULE` | `app.ai_engine` | Importable module exposing the engine |
 | `AI_ENGINE_ATTR` | `run_council` | Callable name inside that module |
 | `AI_TIMEOUT_SECONDS` | `120` | Max time for one council run |
+| `GEMINI_API_KEY` | empty | Gemini API key used by the AI engine (backend only) |
 | `SUPABASE_URL` | empty | Supabase project URL |
 | `SUPABASE_KEY` | empty | Supabase service-role key (backend only) |
 | `SUPABASE_TABLE` | `council_sessions` | Table used for sessions |
@@ -117,7 +119,9 @@ the backend and are never sent to the browser.
 ## AI engine integration
 
 The backend imports `run_council` from `AI_ENGINE_MODULE` and calls it in a
-worker thread so the event loop stays responsive:
+worker thread so the event loop stays responsive. Member 1's engine uses Gemini,
+so it needs `GEMINI_API_KEY` in the backend environment (get one at
+<https://aistudio.google.com/apikey>); the key is never sent to the frontend:
 
 ```python
 run_council(
@@ -145,9 +149,10 @@ module/attribute becomes `503 ai_unavailable`.
 
 **Switching from the stub:**
 
-1. Install or place Member 1's package where Python can import it (e.g. inside
-   `backend/council_engine/` or as a dependency in `requirements.txt`).
-2. Set `AI_ENGINE_MODULE=council_engine` in `.env`.
+1. Install or place Member 1's package where Python can import it - by team
+   agreement it lives in `backend/app/ai_engine/` (see `AGENTS.md`).
+2. Set `AI_ENGINE_MODULE=app.ai_engine` in `.env` (and `AI_ENGINE_ATTR` if the
+   callable is not exported as `run_council` from the package root).
 3. Restart the server. No other backend change is needed.
 
 `app/services/stub_engine.py` is a deterministic development stand-in, not the
@@ -223,7 +228,7 @@ A [`render.yaml`](../render.yaml) blueprint is included at the repository root:
 
 1. Push the repository to GitHub.
 2. In Render: **New → Blueprint**, select the repository.
-3. Set `SUPABASE_URL`, `SUPABASE_KEY` and `CORS_ORIGINS` in the dashboard.
+3. Set `GEMINI_API_KEY`, `SUPABASE_URL`, `SUPABASE_KEY` and `CORS_ORIGINS` in the dashboard.
 4. Deploy. The health check is `/api/health`.
 
 If Member 1's engine is a separate package, add it to `requirements.txt` or copy
