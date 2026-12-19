@@ -405,7 +405,9 @@ class CouncilService:
 
         try:
             raw = await self._call_engine(engine, request)
-        except TimeoutError as exc:
+        # On Python 3.10 asyncio.TimeoutError is not the builtin TimeoutError,
+        # so both must be caught; they are the same class from 3.11 onwards.
+        except (TimeoutError, asyncio.TimeoutError) as exc:
             raise ApiError(
                 504,
                 "ai_timeout",

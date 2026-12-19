@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 
 from app.core.config import Settings
@@ -63,6 +65,17 @@ def test_invalid_engine_output_returns_502(make_client, engine_factory, bad_resu
 def test_engine_timeout_returns_504(make_client, engine_factory):
     settings = Settings(_env_file=None, ai_timeout_seconds=0.05)
     client = make_client(engine_factory(delay=0.25), settings=settings)
+
+    response = client.post("/api/debate", json=_BODY)
+
+    assert response.status_code == 504
+    assert response.json()["code"] == "ai_timeout"
+
+
+def test_engine_raising_asyncio_timeout_returns_504(make_client, engine_factory):
+    # Regression: on Python 3.10 asyncio.TimeoutError is not the builtin
+    # TimeoutError, so the service must catch both.
+    client = make_client(engine_factory(error=asyncio.TimeoutError()))
 
     response = client.post("/api/debate", json=_BODY)
 
