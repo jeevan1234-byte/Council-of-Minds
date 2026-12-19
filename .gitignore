@@ -28,3 +28,6 @@ build/
 
 # Logs
 *.log
+
+# Python 3.12 virtual environment
+.venv312/
