@@ -43,7 +43,8 @@ Open <http://localhost:8000/docs> for the interactive API documentation.
 
 > The checked-in `.env.example` points at a deterministic **development stub** engine so
 > the whole flow works before the real AI engine is installed. Switch `AI_ENGINE_MODULE`
-> to `council_engine` once Member 1's engine is available.
+> to `app.ai_engine` (Member 1's package under `backend/app/ai_engine/`) once the real
+> AI engine is available.
 
 ## API contract
 

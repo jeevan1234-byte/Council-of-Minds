@@ -171,7 +171,8 @@ Every non-2xx response uses the same shape:
 ## 5. AI engine callable
 
 The backend imports `run_council` from the module named by `AI_ENGINE_MODULE`
-(default `council_engine`) and calls it in a worker thread:
+(default `app.ai_engine`, Member 1's package under `backend/app/ai_engine/`) and
+calls it in a worker thread:
 
 ```python
 run_council(
