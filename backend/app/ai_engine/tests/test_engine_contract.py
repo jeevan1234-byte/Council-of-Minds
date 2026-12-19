@@ -87,7 +87,7 @@ def test_engine_returns_complete_contract_shaped_payload(engine_settings):
         assert all(isinstance(point, str) for point in agent["key_points"])
 
     debate = payload["debate"]
-    assert len(debate) == 14
+    assert len(debate) == 15
     for turn in debate:
         assert set(turn) == {"round", "speaker", "target", "message", "kind"}
         assert turn["speaker"] in AGENT_NAMES
@@ -189,7 +189,7 @@ def test_council_engine_uses_injected_client_without_environment(monkeypatch):
     result = engine.run(_DECISION)
 
     assert len(result.agents) == 5
-    assert len(fake.calls) == 15  # 14 debate calls + 1 verdict call
+    assert len(fake.calls) == 16  # 15 debate calls + 1 verdict call
 
 
 @pytest.mark.parametrize(
@@ -328,8 +328,8 @@ def test_engine_output_is_accepted_by_backend_council_service(engine_settings):
         "economist",
         "strategist",
     }
-    assert len(response.debate) == 14
+    assert len(response.debate) == 15
     assert response.verdict.recommendation
     assert response.verdict.next_steps
     assert response.created_at.tzinfo is not None
-    assert len(fake.calls) == 15
+    assert len(fake.calls) == 16

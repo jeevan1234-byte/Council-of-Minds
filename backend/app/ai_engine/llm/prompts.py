@@ -91,21 +91,34 @@ def build_challenge_prompt(
     analyses: Sequence[AgentAnalysis],
     target_names: Sequence[str],
 ) -> str:
-    """User prompt asking an agent to challenge one other member."""
+    """User prompt asking an agent to challenge another council member."""
 
     positions = format_analyses(analyses)
-    allowed = "\n".join(f"- {name}" for name in target_names)
+    if len(target_names) == 1:
+        assigned = target_names[0]
+        task_instruction = (
+            f"YOUR TASK ({agent_name}):\n"
+            f"Write a focused challenge directly to {assigned}'s argument from "
+            "your perspective.\n\n"
+            "RULES:\n"
+            f"- You must target your assigned council member: {assigned}\n"
+        )
+    else:
+        allowed = "\n".join(f"- {name}" for name in target_names)
+        task_instruction = (
+            f"YOUR TASK ({agent_name}):\n"
+            "Choose the ONE council member whose position you can most usefully "
+            "challenge from your perspective, then write a focused challenge to "
+            "that member's argument.\n\n"
+            "RULES:\n"
+            "- You must target a different agent. Allowed targets:\n"
+            f"{allowed}\n"
+        )
     return (
         f"{brief}\n\n"
         "COUNCIL POSITIONS AFTER INDEPENDENT ANALYSIS:\n"
         f"{positions}\n\n"
-        f"YOUR TASK ({agent_name}):\n"
-        "Choose the ONE council member whose position you can most usefully "
-        "challenge from your perspective, then write a focused challenge to "
-        "that member's argument.\n\n"
-        "RULES:\n"
-        "- You must target a different agent. Allowed targets:\n"
-        f"{allowed}\n"
+        f"{task_instruction}"
         "- Name the specific assumption, gap, risk or reasoning flaw you are "
         "contesting. Do not simply restate your own position.\n"
         "- Use only information in this brief and the positions above. Do not "

@@ -8,20 +8,25 @@ import time
 import pytest
 
 from app.ai_engine.agents import (
+    CriticAgent,
+    EconomistAgent,
     OptimistAgent,
+    ScientistAgent,
     StrategistAgent,
     build_agents,
 )
 from app.ai_engine.debate import DebateOrchestrator
 from app.ai_engine.errors import (
     EngineConfigurationError,
+    EngineInputError,
     ResponseValidationError,
 )
-from app.ai_engine.llm.prompts import build_decision_brief
+from app.ai_engine.llm.prompts import build_challenge_prompt, build_decision_brief
 from app.ai_engine.models import (
     AgentOpinion,
     ChallengeReply,
     DebateKind,
+    DebateTurn,
     RebuttalReply,
 )
 from app.ai_engine.tests.fakes import (
@@ -64,7 +69,7 @@ def test_full_debate_runs_openings_challenges_and_rebuttals_in_order(fake_llm):
     assert [analysis.name for analysis in outcome.analyses] == names
 
     # Round 1: one opening per agent derived from independent analysis.
-    assert len(outcome.turns) == 14
+    assert len(outcome.turns) == 15
     openings = outcome.turns[:5]
     assert [turn.kind for turn in openings] == [DebateKind.opening] * 5
     assert [turn.round for turn in openings] == [1] * 5
@@ -74,7 +79,7 @@ def test_full_debate_runs_openings_challenges_and_rebuttals_in_order(fake_llm):
         analysis.argument for analysis in outcome.analyses
     ]
 
-    # Round 2: each agent challenges exactly one different agent.
+    # Round 2: deterministic ring — each agent challenges the next agent.
     challenges = outcome.turns[5:10]
     assert [turn.kind for turn in challenges] == [DebateKind.challenge] * 5
     assert [turn.round for turn in challenges] == [2] * 5
@@ -84,29 +89,24 @@ def test_full_debate_runs_openings_challenges_and_rebuttals_in_order(fake_llm):
     ]
     assert all(turn.target != turn.speaker for turn in challenges)
 
-    # Round 3: only challenged agents rebut, in canonical order, targeting the
-    # first (canonical) challenger.
+    # Round 3: every agent rebuts its incoming challenger in canonical order.
     rebuttals = outcome.turns[10:]
-    assert [turn.kind for turn in rebuttals] == [DebateKind.rebuttal] * 4
-    assert [turn.round for turn in rebuttals] == [3] * 4
-    assert [turn.speaker for turn in rebuttals] == [
-        "The Optimist",
-        "The Critic",
-        "The Economist",
-        "The Strategist",
-    ]
+    assert [turn.kind for turn in rebuttals] == [DebateKind.rebuttal] * 5
+    assert [turn.round for turn in rebuttals] == [3] * 5
+    assert [turn.speaker for turn in rebuttals] == names
     assert [turn.target for turn in rebuttals] == [
-        "The Critic",
-        "The Optimist",
         "The Strategist",
+        "The Optimist",
+        "The Critic",
+        "The Scientist",
         "The Economist",
     ]
 
     # LLM call accounting and temperatures.
     assert len(fake_llm.calls_for_schema(AgentOpinion)) == 5
     assert len(fake_llm.calls_for_schema(ChallengeReply)) == 5
-    assert len(fake_llm.calls_for_schema(RebuttalReply)) == 4
-    assert len(fake_llm.calls) == 14
+    assert len(fake_llm.calls_for_schema(RebuttalReply)) == 5
+    assert len(fake_llm.calls) == 15
     assert {call.temperature for call in fake_llm.calls} == {0.4}
 
 
@@ -153,7 +153,7 @@ def test_max_concurrency_one_serialises_calls():
 
     assert peak == 1
     assert len(outcome.analyses) == 5
-    assert len(client.calls) == 14
+    assert len(client.calls) == 15
 
 
 def test_challenge_targets_accept_role_and_short_name_aliases():
@@ -205,7 +205,7 @@ def test_self_target_in_challenge_is_repaired():
         for turn in outcome.turns
         if turn.kind is DebateKind.challenge and turn.speaker == "The Critic"
     )
-    assert critic_challenge.target == "The Optimist"
+    assert critic_challenge.target == "The Scientist"
 
 
 def test_unknown_challenge_target_is_repaired_then_fails_validation():
@@ -234,7 +234,34 @@ def test_unknown_challenge_target_is_repaired_then_fails_validation():
 
 
 def test_rebuttal_addresses_every_incoming_challenge(fake_llm):
-    outcome = _orchestrator(fake_llm).run(BRIEF)
+    agents = build_agents()
+    analyses = [
+        agent.analyze(client=fake_llm, brief=BRIEF, temperature=0.4)
+        for agent in agents
+    ]
+    incoming = [
+        DebateTurn(
+            round=2,
+            speaker="The Critic",
+            target="The Optimist",
+            message="The Critic challenges The Optimist on unproven demand.",
+            kind=DebateKind.challenge,
+        ),
+        DebateTurn(
+            round=2,
+            speaker="The Scientist",
+            target="The Optimist",
+            message="The Scientist challenges The Optimist on missing metrics.",
+            kind=DebateKind.challenge,
+        ),
+    ]
+    optimist_turn = OptimistAgent().rebuttal(
+        client=fake_llm,
+        brief=BRIEF,
+        analyses=analyses,
+        incoming_challenges=incoming,
+        temperature=0.4,
+    )
 
     optimist_rebuttal_calls = fake_llm.calls_for_agent(
         RebuttalReply, "The Optimist"
@@ -246,12 +273,6 @@ def test_rebuttal_addresses_every_incoming_challenge(fake_llm):
     assert "- The Scientist:" in prompt
     assert "The Critic challenges The Optimist" in prompt
     assert "The Scientist challenges The Optimist" in prompt
-
-    optimist_turn = next(
-        turn
-        for turn in outcome.turns
-        if turn.kind is DebateKind.rebuttal and turn.speaker == "The Optimist"
-    )
     assert optimist_turn.target == "The Critic"
     assert "The Optimist responds" in optimist_turn.message
 
@@ -293,5 +314,193 @@ def test_orchestrator_runs_all_stages_with_configured_worker_pool():
     outcome = _orchestrator(client, max_concurrency=2).run(BRIEF)
 
     assert len(outcome.analyses) == 5
-    assert len(outcome.turns) == 14
-    assert len(client.calls) == 14
+    assert len(outcome.turns) == 15
+    assert len(client.calls) == 15
+
+
+def test_all_five_agents_participate_fully_in_ring_debate(fake_llm):
+    outcome = _orchestrator(fake_llm).run(BRIEF)
+
+    openings = [t for t in outcome.turns if t.kind is DebateKind.opening]
+    challenges = [t for t in outcome.turns if t.kind is DebateKind.challenge]
+    rebuttals = [t for t in outcome.turns if t.kind is DebateKind.rebuttal]
+
+    challenger_by_target = {turn.target: turn.speaker for turn in challenges}
+    for name in AGENT_NAMES:
+        assert [t.speaker for t in openings].count(name) == 1
+        assert [t.speaker for t in challenges].count(name) == 1
+        assert [t.target for t in challenges].count(name) == 1
+        agent_rebuttals = [t for t in rebuttals if t.speaker == name]
+        assert len(agent_rebuttals) == 1
+        assert agent_rebuttals[0].target == challenger_by_target[name]
+
+
+def test_assigned_target_mismatch_is_repaired_once_and_persistent_mismatch_fails():
+    lock = threading.Lock()
+    attempts = {"The Optimist": 0}
+
+    def repair_handler(call: FakeCall):
+        if call.schema is ChallengeReply:
+            speaker = identify_agent(call.system_instruction)
+            if speaker == "The Optimist":
+                with lock:
+                    attempts[speaker] += 1
+                    count = attempts[speaker]
+                if count == 1:
+                    return {
+                        "target": "The Economist",  # valid member, wrong assigned target
+                        "message": "Targeting a different agent than assigned.",
+                    }
+        return default_handler(call)
+
+    repair_client = FakeLLMClient(repair_handler)
+    outcome = _orchestrator(repair_client).run(BRIEF)
+
+    optimist_calls = repair_client.calls_for_agent(ChallengeReply, "The Optimist")
+    assert len(optimist_calls) == 2
+    assert "CORRECTION REQUIRED" in optimist_calls[1].prompt
+    assert "The Critic" in optimist_calls[1].prompt
+    optimist_challenge = next(
+        turn
+        for turn in outcome.turns
+        if turn.kind is DebateKind.challenge and turn.speaker == "The Optimist"
+    )
+    assert optimist_challenge.target == "The Critic"
+
+    def always_wrong_handler(call: FakeCall):
+        if call.schema is ChallengeReply:
+            speaker = identify_agent(call.system_instruction)
+            if speaker == "The Optimist":
+                return {
+                    "target": "The Economist",
+                    "message": "Refusing assigned target.",
+                }
+        return default_handler(call)
+
+    fail_client = FakeLLMClient(always_wrong_handler)
+    with pytest.raises(ResponseValidationError):
+        _orchestrator(fail_client).run(BRIEF)
+    assert len(fail_client.calls_for_agent(ChallengeReply, "The Optimist")) == 2
+
+
+def test_invalid_assigned_target_raises_input_error(fake_llm):
+    agents = build_agents()
+    analyses = [
+        agent.analyze(client=fake_llm, brief=BRIEF, temperature=0.4)
+        for agent in agents
+    ]
+    optimist = agents[0]
+    subset = [optimist, CriticAgent()]
+    outsider = StrategistAgent()
+
+    with pytest.raises(EngineInputError, match="itself"):
+        optimist.challenge(
+            client=fake_llm,
+            brief=BRIEF,
+            analyses=analyses,
+            all_agents=subset,
+            assigned_target=optimist,
+        )
+
+    with pytest.raises(EngineInputError, match="not in the council"):
+        optimist.challenge(
+            client=fake_llm,
+            brief=BRIEF,
+            analyses=analyses,
+            all_agents=subset,
+            assigned_target=outsider,
+        )
+
+
+def test_challenge_prompt_uses_direct_wording_for_single_assigned_target(fake_llm):
+    agents = build_agents()
+    analyses = [
+        agent.analyze(client=fake_llm, brief=BRIEF, temperature=0.4)
+        for agent in agents
+    ]
+
+    prompt = build_challenge_prompt(
+        "The Optimist",
+        BRIEF,
+        analyses,
+        ["The Critic"],
+    )
+
+    assert "Write a focused challenge directly to The Critic's argument" in prompt
+    assert "You must target your assigned council member: The Critic" in prompt
+    assert "Choose the ONE council member" not in prompt
+    assert "Allowed targets:" not in prompt
+
+
+def test_challenge_without_assigned_target_remains_backward_compatible():
+    agents = build_agents()
+    fake = FakeLLMClient()
+    analyses = [
+        agent.analyze(client=fake, brief=BRIEF, temperature=0.4)
+        for agent in agents
+    ]
+
+    def free_target_handler(call: FakeCall):
+        if call.schema is ChallengeReply:
+            return {
+                "target": "The Economist",
+                "message": "The Optimist freely challenges The Economist.",
+            }
+        return default_handler(call)
+
+    free_client = FakeLLMClient(free_target_handler)
+    turn = agents[0].challenge(
+        client=free_client,
+        brief=BRIEF,
+        analyses=analyses,
+        all_agents=agents,
+    )
+
+    assert turn.speaker == "The Optimist"
+    assert turn.target == "The Economist"
+    prompt = free_client.calls[0].prompt
+    assert "Choose the ONE council member" in prompt
+    for other in AGENT_NAMES[1:]:
+        assert f"- {other}" in prompt
+
+
+@pytest.mark.parametrize(
+    "agents",
+    [
+        [OptimistAgent(), CriticAgent()],
+        [OptimistAgent(), CriticAgent(), ScientistAgent()],
+    ],
+)
+def test_ring_assignment_covers_all_agents_for_smaller_councils(agents):
+    names = [agent.name for agent in agents]
+    expected_ring = {
+        names[index]: names[(index + 1) % len(names)]
+        for index in range(len(names))
+    }
+
+    def ring_handler(call: FakeCall):
+        if call.schema is ChallengeReply:
+            speaker = identify_agent(call.system_instruction)
+            target = expected_ring[speaker]
+            return {
+                "target": target,
+                "message": f"{speaker} challenges {target}.",
+            }
+        return default_handler(call)
+
+    client = FakeLLMClient(ring_handler)
+    outcome = DebateOrchestrator(
+        agents=agents,
+        client=client,
+        temperature=0.4,
+        max_concurrency=len(agents),
+    ).run(BRIEF)
+
+    count = len(agents)
+    assert len(outcome.turns) == count * 3
+    challenges = [t for t in outcome.turns if t.kind is DebateKind.challenge]
+    rebuttals = [t for t in outcome.turns if t.kind is DebateKind.rebuttal]
+    assert {t.speaker: t.target for t in challenges} == expected_ring
+    assert [t.speaker for t in rebuttals] == names
+    expected_challengers = {target: speaker for speaker, target in expected_ring.items()}
+    assert {t.speaker: t.target for t in rebuttals} == expected_challengers

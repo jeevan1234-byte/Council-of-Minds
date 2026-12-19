@@ -87,10 +87,10 @@ PROFILES: dict[str, dict[str, Any]] = {
 
 CHALLENGE_TARGETS = {
     "The Optimist": "The Critic",
-    "The Critic": "The Optimist",
-    "The Scientist": "The Optimist",
+    "The Critic": "The Scientist",
+    "The Scientist": "The Economist",
     "The Economist": "The Strategist",
-    "The Strategist": "The Economist",
+    "The Strategist": "The Optimist",
 }
 
 

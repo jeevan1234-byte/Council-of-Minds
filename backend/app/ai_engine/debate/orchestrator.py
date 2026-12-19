@@ -120,38 +120,58 @@ class DebateOrchestrator:
             for agent, analysis in zip(self._agents, analyses)
         ]
 
-        # Stage 2: each agent challenges one other agent using all openings.
-        logger.debug("Starting challenge stage for %d agents", len(self._agents))
+        # Stage 2: deterministic ring assignment so every agent gives and
+        # receives exactly one challenge using all independent openings.
+        count = len(self._agents)
+        challenge_pairs = [
+            (agent, self._agents[(index + 1) % count])
+            for index, agent in enumerate(self._agents)
+        ]
+        logger.debug("Starting challenge stage for %d agents", count)
         challenges_raw = run_tasks(
             [
                 (
-                    lambda agent=agent: agent.challenge(
+                    lambda agent=agent, target=target: agent.challenge(
                         client=self._client,
                         brief=brief,
                         analyses=analyses,
                         all_agents=self._agents,
+                        assigned_target=target,
                         temperature=self._temperature,
                     )
                 )
-                for agent in self._agents
+                for agent, target in challenge_pairs
             ]
         )
         challenges: list[DebateTurn] = list(challenges_raw)
-        for turn in challenges:
+        for (agent, expected_target), turn in zip(challenge_pairs, challenges):
             self._validate_turn(turn, expected_kind=DebateKind.challenge)
+            if turn.speaker != agent.name or turn.target != expected_target.name:
+                raise ValueError(
+                    f"Challenge turn mismatch for {agent.name!r}: expected target "
+                    f"{expected_target.name!r}, got {turn.speaker!r} -> {turn.target!r}."
+                )
 
         challenges_by_target: dict[str, list[DebateTurn]] = {}
         for turn in challenges:
             assert turn.target is not None  # validated above
             challenges_by_target.setdefault(turn.target, []).append(turn)
 
-        # Stage 3: only agents that were challenged rebut; keep canonical order.
-        contested_agents = [
-            agent for agent in self._agents if agent.name in challenges_by_target
+        missing_targets = [
+            agent.name
+            for agent in self._agents
+            if len(challenges_by_target.get(agent.name, ())) != 1
         ]
+        if missing_targets:
+            raise ValueError(
+                "Every council agent must receive exactly one challenge; "
+                f"invalid coverage for: {', '.join(missing_targets)}."
+            )
+
+        # Stage 3: every agent rebuts its incoming challenge in canonical order.
         logger.debug(
             "Starting rebuttal stage for %d challenged agents",
-            len(contested_agents),
+            len(self._agents),
         )
         rebuttals_raw = run_tasks(
             [
@@ -164,12 +184,22 @@ class DebateOrchestrator:
                         temperature=self._temperature,
                     )
                 )
-                for agent in contested_agents
+                for agent in self._agents
             ]
         )
         rebuttals: list[DebateTurn] = list(rebuttals_raw)
         for turn in rebuttals:
             self._validate_turn(turn, expected_kind=DebateKind.rebuttal)
+
+        rebuttal_speakers = [turn.speaker for turn in rebuttals]
+        missing_rebuttals = [
+            agent.name for agent in self._agents if agent.name not in rebuttal_speakers
+        ]
+        if missing_rebuttals:
+            raise ValueError(
+                "Every council agent must produce a rebuttal; "
+                f"missing for: {', '.join(missing_rebuttals)}."
+            )
 
         turns = openings + challenges + rebuttals
         self._validate_transcript(turns)

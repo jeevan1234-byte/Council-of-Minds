@@ -94,6 +94,7 @@ class BaseAgent(ABC):
         brief: str,
         analyses: Sequence[AgentAnalysis],
         all_agents: Sequence["BaseAgent"],
+        assigned_target: "BaseAgent | None" = None,
         temperature: float | None = None,
     ) -> DebateTurn:
         other_agents = [agent for agent in all_agents if agent.name != self.name]
@@ -102,14 +103,35 @@ class BaseAgent(ABC):
                 "A council challenge requires at least one other agent."
             )
 
+        if assigned_target is not None:
+            if assigned_target.name == self.name:
+                raise EngineInputError(
+                    "An agent cannot be assigned to challenge itself."
+                )
+            resolved_assigned = next(
+                (agent for agent in other_agents if agent.name == assigned_target.name),
+                None,
+            )
+            if resolved_assigned is None:
+                raise EngineInputError(
+                    f"Assigned target {assigned_target.name!r} is not in the council."
+                )
+            allowed_agents: list[BaseAgent] = [resolved_assigned]
+        else:
+            allowed_agents = other_agents
+
         def _validate_target(reply: ChallengeReply) -> ChallengeReply:
-            resolved = resolve_agent_reference(reply.target, other_agents)
+            resolved = resolve_agent_reference(reply.target, allowed_agents)
             if resolved is None:
                 if resolve_agent_reference(reply.target, [self]) is not None:
                     raise ValueError(
                         "target must be a different council member, not yourself"
                     )
-                allowed = ", ".join(agent.name for agent in other_agents)
+                if assigned_target is not None:
+                    raise ValueError(
+                        f"target must be your assigned council member: {allowed_agents[0].name}"
+                    )
+                allowed = ", ".join(agent.name for agent in allowed_agents)
                 raise ValueError(f"target must be one of: {allowed}")
             return ChallengeReply(
                 target=resolved.name,
@@ -123,7 +145,7 @@ class BaseAgent(ABC):
                 self.name,
                 brief,
                 analyses,
-                [agent.name for agent in other_agents],
+                [agent.name for agent in allowed_agents],
             ),
             schema=ChallengeReply,
             temperature=temperature,
