@@ -20,6 +20,7 @@ optionally persists sessions to Supabase.
 backend/
 ├── app/
 │   ├── api/                 Routes (/health, /debate, /sessions) and dependencies
+│   ├── ai_engine/           Member 1's five-agent council engine (Gemini)
 │   ├── core/                Settings, logging, error envelope
 │   ├── repositories/        Session storage: in-memory (default) and Supabase
 │   ├── schemas/             Request/response models shared with the frontend
@@ -38,7 +39,7 @@ backend/
 
 - Python 3.12 or newer
 - (Optional) a Supabase project
-- (Optional) Member 1's engine package (`backend/app/ai_engine/`)
+- A Gemini API key for the real AI engine (`backend/app/ai_engine/`)
 
 ## Local setup
 
@@ -115,6 +116,13 @@ the backend and are never sent to the browser.
 | `AI_ENGINE_ATTR` | `run_council` | Callable name inside that module |
 | `AI_TIMEOUT_SECONDS` | `120` | Max time for one council run |
 | `GEMINI_API_KEY` | empty | Gemini API key used by the AI engine (backend only) |
+| `GEMINI_MODEL` | `gemini-2.5-flash` | Gemini model id used by the engine |
+| `GEMINI_TEMPERATURE` | `0.7` | Sampling temperature (`0.0`-`2.0`) |
+| `GEMINI_MAX_OUTPUT_TOKENS` | unset | Optional per-response token cap |
+| `COUNCIL_LLM_TIMEOUT_SECONDS` | `20` | Per-LLM-call timeout for the engine |
+| `COUNCIL_MAX_RETRIES` | `2` | Retries for transient provider errors |
+| `COUNCIL_RETRY_BACKOFF_SECONDS` | `1.0` | Base exponential backoff delay |
+| `COUNCIL_MAX_CONCURRENCY` | `5` | Parallel LLM calls per debate stage |
 | `SUPABASE_URL` | empty | Supabase project URL |
 | `SUPABASE_KEY` | empty | Supabase service-role key (backend only) |
 | `SUPABASE_TABLE` | `council_sessions` | Table used for sessions |
@@ -151,17 +159,23 @@ Pydantic. Invalid engine output becomes a `502 invalid_ai_response`; an engine
 exception becomes `502 ai_failure`; a timeout becomes `504 ai_timeout`; a missing
 module/attribute becomes `503 ai_unavailable`.
 
+> **Free-tier tip:** a Gemini free-tier key allows ~15 requests/minute, while
+> one council run makes ~16 LLM calls. On `429` quota errors, pace the engine
+> with `COUNCIL_MAX_CONCURRENCY=1`, `COUNCIL_MAX_RETRIES=4` and
+> `COUNCIL_RETRY_BACKOFF_SECONDS=30` (and keep `AI_TIMEOUT_SECONDS` high).
+
 **Switching from the stub:**
 
-1. Install or place Member 1's package where Python can import it - by team
-   agreement it lives in `backend/app/ai_engine/` (see `AGENTS.md`).
-2. Set `AI_ENGINE_MODULE=app.ai_engine` in `.env` (and `AI_ENGINE_ATTR` if the
-   callable is not exported as `run_council` from the package root).
-3. Restart the server. No other backend change is needed.
+1. The real engine ships in this repository at `backend/app/ai_engine/`
+   (see `AGENTS.md`).
+2. Set `AI_ENGINE_MODULE=app.ai_engine` in `.env` (the `config.py` default).
+3. Set `GEMINI_API_KEY`; optionally tune `GEMINI_MODEL`, `GEMINI_TEMPERATURE`
+   and the `COUNCIL_*` variables (see the table above).
+4. Restart the server. No other backend change is needed.
 
 `app/services/stub_engine.py` is a deterministic development stand-in, not the
-production AI. It exists only so the UI and API can be developed before the real
-engine lands.
+production AI. Use it when no Gemini key is available (set
+`AI_ENGINE_MODULE=app.services.stub_engine`); it returns the same contract shape.
 
 ## API
 

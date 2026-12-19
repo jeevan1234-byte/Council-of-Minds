@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from pathlib import Path
 
+from dotenv import load_dotenv
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -79,3 +81,17 @@ def get_settings() -> Settings:
     """Return the process-wide settings instance."""
 
     return Settings()
+
+
+def load_env_file(env_file: str | Path | None = None) -> None:
+    """Load ``.env`` values into ``os.environ`` for components that read it.
+
+    pydantic-settings parses ``.env`` into :class:`Settings` but does not
+    populate the process environment. The AI engine reads ``GEMINI_*`` and
+    ``COUNCIL_*`` through ``os.environ``, so the same file is loaded here.
+    Real environment variables always win (``override=False``).
+    """
+
+    path = Path(env_file or ".env")
+    if path.is_file():
+        load_dotenv(path, override=False)

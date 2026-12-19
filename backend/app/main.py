@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import debate, health, sessions
-from app.core.config import Settings, get_settings
+from app.core.config import Settings, get_settings, load_env_file
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import RateLimitMiddleware, RequestIDMiddleware
@@ -25,6 +25,10 @@ def create_app(
     """
 
     settings = settings or get_settings()
+    env_file = settings.model_config.get("env_file", ".env")
+    if isinstance(env_file, (list, tuple)):
+        env_file = env_file[0] if env_file else ".env"
+    load_env_file(env_file)
     configure_logging(settings.log_level)
 
     app = FastAPI(
