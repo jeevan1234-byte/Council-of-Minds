@@ -73,7 +73,13 @@ async def http_error_handler(
 
 
 async def unhandled_error_handler(request: Request, exc: Exception) -> JSONResponse:
-    logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+    request_id = getattr(request.state, "request_id", "-")
+    logger.exception(
+        "Unhandled error on %s %s (request_id=%s)",
+        request.method,
+        request.url.path,
+        request_id,
+    )
     return JSONResponse(
         status_code=500,
         content=error_payload("internal_error", "An unexpected error occurred."),

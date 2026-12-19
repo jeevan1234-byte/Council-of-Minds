@@ -9,6 +9,7 @@ from app.api.routes import debate, health, sessions
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
+from app.core.middleware import RateLimitMiddleware, RequestIDMiddleware
 from app.repositories import build_repository
 from app.services.council import CouncilService
 
@@ -43,12 +44,23 @@ def create_app(
         ],
     )
 
+    # Middleware order matters: Starlette wraps the app in reverse registration
+    # order, so the last middleware added is the outermost. CORS must stay
+    # outermost so browser clients can read every response, including 429s.
+    app.add_middleware(RateLimitMiddleware, settings=settings)
+    app.add_middleware(RequestIDMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
         allow_credentials=settings.cors_allow_credentials,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=[
+            "X-Request-ID",
+            "X-RateLimit-Limit",
+            "X-RateLimit-Remaining",
+            "Retry-After",
+        ],
     )
 
     register_exception_handlers(app)

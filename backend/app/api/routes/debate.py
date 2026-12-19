@@ -23,6 +23,7 @@ router = APIRouter(prefix="/debate", tags=["debate"])
     ),
     responses={
         422: {"model": ErrorResponse, "description": "Invalid request body"},
+        429: {"model": ErrorResponse, "description": "Rate limit exceeded"},
         502: {"model": ErrorResponse, "description": "AI engine failure"},
         503: {"model": ErrorResponse, "description": "AI engine unavailable"},
         504: {"model": ErrorResponse, "description": "AI engine timeout"},
