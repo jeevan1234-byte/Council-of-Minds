@@ -1,14 +1,15 @@
-import '@fontsource-variable/inter';
-import '@fontsource-variable/space-grotesk';
-import '@fontsource-variable/jetbrains-mono';
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { App } from './App';
 import './index.css';
 
-import { createRoot } from 'react-dom/client';
-import App from './App';
-
-const container = document.getElementById('root');
-if (!container) {
-  throw new Error('Root element #root was not found.');
+const rootEl = document.getElementById('root');
+if (!rootEl) {
+  throw new Error('Root container #root not found in index.html');
 }
 
-createRoot(container).render(<App />);
+createRoot(rootEl).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+);
