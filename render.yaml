@@ -19,7 +19,7 @@ services:
       - key: AI_TIMEOUT_SECONDS
         value: "120"
       - key: CORS_ORIGINS
-        value: https://your-frontend.example.com
+        value: https://council-of-minds-zeta.vercel.app
       # Set these in the Render dashboard - never commit real values.
       - key: GEMINI_API_KEY
         sync: false
